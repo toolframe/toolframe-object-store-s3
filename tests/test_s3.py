@@ -164,6 +164,10 @@ async def test_real_s3_roundtrip_and_application_isolation():
         with pytest.raises(PluginError) as error:
             await client.read_chunk("images/a.png", etag=metadata["etag"])
         assert error.value.code == "object_changed"
+        await client.delete("images/a.png")
+        with pytest.raises(PluginError) as error:
+            await client.head("images/a.png")
+        assert error.value.code == "object_missing"
     finally:
         for key in ("images/a.png", "images/b.png"):
             await client.delete(key)
