@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PYTHON = "3.14.7"
 CONSUMER_CHECK = """
 import importlib, importlib.metadata as m, json, pathlib, sys, urllib.parse
-name, version, artifact = sys.argv[1:]
+name, version, artifact, expected_plugins = sys.argv[1:]
 assert m.version(name) == version
 distribution = m.distribution(name)
 direct = json.loads(distribution.read_text('direct_url.json') or '{}')
@@ -27,9 +27,12 @@ assert not direct.get('dir_info', {}).get('editable', False)
 module = importlib.import_module(name.replace('-', '_'))
 location = pathlib.Path(module.__file__).resolve()
 assert location.is_relative_to(pathlib.Path(sys.prefix).resolve())
-for entry in distribution.entry_points:
-    if entry.group == "toolframe.plugins":
-        entry.load()
+entries = distribution.entry_points.select(group="toolframe.plugins")
+expected = json.loads(expected_plugins)
+installed = {entry.name: entry.value for entry in entries}
+assert expected and installed == expected, (expected, installed)
+for entry in entries:
+    entry.load()
 print(json.dumps({'name': name, 'version': version, 'module': str(location),
                   'entry_points': len(distribution.entry_points)}))
 """
@@ -103,6 +106,7 @@ def main():
                 project["name"],
                 project["version"],
                 artifact,
+                json.dumps(project["entry-points"]["toolframe.plugins"]),
                 cwd=work,
             )
 
