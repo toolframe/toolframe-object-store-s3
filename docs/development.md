@@ -24,6 +24,9 @@ uv run ruff check src tests
 uv build --no-sources
 ```
 
+The Ubuntu package job creates a disposable RustFS bucket and runs the live test
+against the installed wheel. The SDK compatibility jobs run the stub tests.
+
 The integration test uses a unique prefix and removes only the objects it created.
 It checks a >1 MiB upload, exact download, empty files, restart, application
 isolation, replacement detection, pagination and deletion. Record the container

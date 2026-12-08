@@ -12,12 +12,25 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
+    env:
+      AWS_ACCESS_KEY_ID: toolframe-ci
+      AWS_SECRET_ACCESS_KEY: toolframe-ci-secret
+      AWS_DEFAULT_REGION: us-east-1
+      TOOLFRAME_TEST_S3_ENDPOINT: http://127.0.0.1:9000
+      TOOLFRAME_TEST_S3_BUCKET: toolframe-ci
+    services:
+      rustfs:
+        image: rustfs/rustfs@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c # 1.0.7
+        env:
+          RUSTFS_ACCESS_KEY: toolframe-ci
+          RUSTFS_SECRET_KEY: toolframe-ci-secret
+        ports:
+          - 127.0.0.1:9000:9000
+        options: >-
+          --health-cmd "curl --fail --silent --output /dev/null http://127.0.0.1:9000/health/ready"
+          --health-interval 2s --health-timeout 2s --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,12 +42,59 @@ jobs:
         with:
           version: '0.12.8'
           enable-cache: false
-      - name: Test and install wheel and source distribution
-        run: python scripts/validate_release.py --output dist/validated
+      - name: Create the test bucket in RustFS
+        run: aws --endpoint-url "$TOOLFRAME_TEST_S3_ENDPOINT" s3api create-bucket --bucket "$TOOLFRAME_TEST_S3_BUCKET"
+      - name: Test the installed provider against RustFS and validate the distributions
+        env:
+          PYTEST_ADDOPTS: --junitxml=build/package-tests.xml
+        run: >-
+          python scripts/validate_release.py --output dist/validated
+          ${{ (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')) && '--skip-lint' || '' }}
+      - name: Require a passing live S3 test
+        run: |
+          python - <<'PY'
+          from xml.etree import ElementTree
+
+          results = ElementTree.parse("build/package-tests.xml")
+          live = results.findall(".//testcase[@name='test_real_s3_roundtrip_and_application_isolation']")
+          if len(live) != 1:
+              raise SystemExit("Expected one real S3 round-trip test in the package report.")
+          if any(live[0].find(outcome) is not None for outcome in ("skipped", "failure", "error")):
+              raise SystemExit("The installed wheel must pass the real S3 round trip.")
+          PY
       - name: Retain only validated distributions
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: python-dist-${{ matrix.os }}
+          name: python-dist-ubuntu-24.04
           path: dist/validated/*
           if-no-files-found: error
           retention-days: 14
+
+  macos:
+    name: Verify the installed wheel on macOS
+    needs: validate
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.14.7'
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: '0.12.8'
+          enable-cache: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: python-dist-ubuntu-24.04
+          path: dist/validated
+      - name: Verify the Ubuntu-built wheel
+        run: python scripts/validate_release.py --check-wheel dist/validated
+
+  compatibility:
+    needs: validate
+    uses: ./.github/workflows/compatibility.yml
+    with:
+      wheel-artifact: python-dist-ubuntu-24.04
