@@ -260,18 +260,21 @@ def main():
         check_consumer("wheel-consumer", wheel)
         check_consumer("sdist-consumer", sdist)
         output.mkdir(parents=True, exist_ok=True)
+        hashes = {}
         for artifact in (wheel, sdist):
+            hashes[artifact.name] = hashlib.sha256(artifact.read_bytes()).hexdigest()
             shutil.copy2(artifact, output / artifact.name)
+        if args.resolve_selection:
+            (directory / "distributions.sha256").write_text(
+                "".join(f"{digest}  {name}\n" for name, digest in hashes.items())
+            )
         print(
             json.dumps(
                 {
                     "package": project["name"],
                     "version": project["version"],
                     "passed": True,
-                    "sha256": {
-                        p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-                        for p in (wheel, sdist)
-                    },
+                    "sha256": hashes,
                 },
                 indent=2,
             )
