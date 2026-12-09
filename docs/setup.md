@@ -1,6 +1,6 @@
 # Configure an S3-compatible bucket
 
-Use Toolframe Core 0.7.0 and SDK 0.4.0 with object-storage support.
+Use Toolframe Core 0.7 or later and a compatible SDK with object-storage support.
 Create a private bucket first. Supply credentials through the standard AWS chain
 in the environment that starts Core (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
 optional `AWS_SESSION_TOKEN`, or a supported AWS profile/role).
@@ -10,7 +10,7 @@ initially disabled. An empty configuration fails validation during installation:
 
 ```toml
 [plugins.object-store-s3]
-source = "pypi:toolframe-object-store-s3==0.2.1"
+source = "pypi:toolframe-object-store-s3>=0.2.1,<0.3"
 enabled = false
 
 [plugins.object-store-s3.config]
@@ -22,7 +22,7 @@ addressing_style = "path"
 max_object_bytes = 67108864
 ```
 
-Core resolves the pinned package from PyPI when the provider is enabled.
+Core selects a compatible 0.2 release from PyPI when you install the provider.
 Omit `endpoint_url` for AWS S3. TLS verification stays enabled for HTTPS endpoints.
 Use `addressing_style = "virtual"` when required by your service. Do not put access
 keys, secrets or URL credentials in plugin configuration.
