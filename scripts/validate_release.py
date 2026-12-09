@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import tomllib
@@ -36,6 +37,20 @@ for entry in entries:
 print(json.dumps({'name': name, 'version': version, 'module': str(location),
                   'entry_points': len(distribution.entry_points)}))
 """
+SDK_CHECK = """
+import hashlib, importlib.metadata, json, pathlib, sys, urllib.parse
+directory = pathlib.Path(sys.argv[1])
+selected = json.loads((directory / "selection.json").read_text())["packages"]["toolframe-sdk"]
+sdk = importlib.metadata.distribution("toolframe-sdk")
+origin = urllib.parse.urlsplit(json.loads(sdk.read_text("direct_url.json"))["url"])
+wheel = pathlib.Path(urllib.parse.unquote(origin.path))
+assert origin.scheme == "file" and wheel.samefile(directory / "wheels" / wheel.name)
+assert sdk.version == selected["version"]
+with wheel.open("rb") as archive:
+    digest = hashlib.file_digest(archive, "sha256").hexdigest()
+assert any(f["filename"] == wheel.name and f["sha256"] == digest for f in selected["files"])
+print(json.dumps({"name": "toolframe-sdk", "version": sdk.version, "sha256": digest}))
+"""
 
 
 def main():
@@ -54,6 +69,15 @@ def main():
         "--skip-lint", action="store_true", help="Ruff is covered by the calling CI"
     )
     parser.add_argument("--wheelhouse", action="append", type=Path, default=[])
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--resolve-selection",
+        type=Path,
+        help="Save the candidate's stable PyPI dependencies",
+    )
+    selection.add_argument(
+        "--selection", type=Path, help="Reuse a verified dependency selection"
+    )
     parser.add_argument("--release-ref", default="")
     args = parser.parse_args()
     document = tomllib.loads((ROOT / "pyproject.toml").read_text())
@@ -85,6 +109,43 @@ def main():
             run("uv", "venv", "--python", PYTHON, path)
             return path / "bin/python"
 
+        directory = args.resolve_selection or args.selection
+        if directory:
+            directory = directory.resolve()
+
+        def use_selection(wheel):
+            if directory is None:
+                return
+            helper = ROOT / "scripts" / "pypi_selection.py"
+            if args.resolve_selection:
+                run(
+                    sys.executable,
+                    helper,
+                    "resolve",
+                    "--output",
+                    directory,
+                    "--candidate-wheel",
+                    wheel,
+                )
+            constraints = work / "pypi-wheel-constraints.txt"
+            run(
+                sys.executable,
+                helper,
+                "verify",
+                "--directory",
+                directory,
+                "--candidate-wheel",
+                wheel,
+                "--wheel-constraints",
+                constraints,
+            )
+            links.extend(["--constraint", constraints])
+
+        def check_environment(python):
+            run("uv", "pip", "check", "--python", python)
+            if directory:
+                run(python, "-I", "-c", SDK_CHECK, directory)
+
         def check_consumer(name, artifact):
             python = environment(name)
             run(
@@ -97,7 +158,7 @@ def main():
                 *links,
                 artifact,
             )
-            run("uv", "pip", "check", "--python", python)
+            check_environment(python)
             run(
                 python,
                 "-I",
@@ -116,6 +177,7 @@ def main():
                 parser.error(
                     "--check-wheel requires a directory containing exactly one wheel"
                 )
+            use_selection(wheels[0])
             check_consumer("wheel-consumer", wheels[0])
             return
 
@@ -126,6 +188,7 @@ def main():
         run("uv", "build", "--no-sources", "--python", PYTHON, "--out-dir", dist, ROOT)
         (wheel,) = dist.glob("*.whl")
         (sdist,) = dist.glob("*.tar.gz")
+        use_selection(wheel)
         with zipfile.ZipFile(wheel) as bundle:
             names = bundle.namelist()
             metadata = BytesParser().parsebytes(
@@ -181,7 +244,7 @@ def main():
             requirement,
             *development,
         )
-        run("uv", "pip", "check", "--python", python)
+        check_environment(python)
         if not args.skip_lint:
             run(python, "-I", "-m", "ruff", "check", "src", "tests", "scripts")
         run(
