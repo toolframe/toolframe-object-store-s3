@@ -1,16 +1,14 @@
 # Configure an S3-compatible bucket
 
-Use Toolframe Core 0.7 or later and a compatible SDK with object-storage support.
-Create a private bucket first. Supply credentials through the standard AWS chain
-in the environment that starts Core (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`,
-optional `AWS_SESSION_TOKEN`, or a supported AWS profile/role).
+Create a private bucket first. Use a Toolframe Core release that supports
+`x-toolframe-env` to configure the provider from the environment that starts Core.
 
-Declare the package and its required configuration together in `toolframe.toml`,
-initially disabled. An empty configuration fails validation during installation:
+Declare the provider in `toolframe.toml` with the bucket and any desired options.
+You can also supply the required bucket through the environment.
 
 ```toml
 [plugins.object-store-s3]
-source = "pypi:toolframe-object-store-s3>=0.2.1,<0.3"
+source = "pypi:toolframe-object-store-s3>=0.3,<0.4"
 enabled = false
 
 [plugins.object-store-s3.config]
@@ -22,10 +20,45 @@ addressing_style = "path"
 max_object_bytes = 67108864
 ```
 
-Core selects a compatible 0.2 release from PyPI when you install the provider.
-Omit `endpoint_url` for AWS S3. TLS verification stays enabled for HTTPS endpoints.
-Use `addressing_style = "virtual"` when required by your service. Do not put access
-keys, secrets or URL credentials in plugin configuration.
+## Public settings
+
+Each environment variable uses the prefix `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__`
+followed by the suffix shown below. For each field, Core uses the environment
+value first, then the value in `toolframe.toml`. Omitted fields use the listed
+defaults. An invalid override fails validation or activation.
+
+| TOML field | Environment suffix | Default and accepted values |
+| --- | --- | --- |
+| `bucket` | `BUCKET` | Required. Supply the name of an existing accessible bucket, 3–63 characters. |
+| `endpoint_url` | `ENDPOINT_URL` | Omit to use the AWS SDK endpoint. Supply an HTTP(S) origin of up to 2,048 characters, with an optional port. HTTPS verifies the server certificate. |
+| `region` | `REGION` | `us-east-1`. Supply an AWS signing region, 1–64 characters. |
+| `prefix` | `PREFIX` | `toolframe`. Supply a relative object key prefix of 1–128 characters. The provider trims bounding slashes and rejects empty, dot and parent segments. |
+| `addressing_style` | `ADDRESSING_STYLE` | `path`. Accepts `path`, `virtual` or `auto`. |
+| `max_object_bytes` | `MAX_OBJECT_BYTES` | 67,108,864 bytes (64 MiB). Supply an integer from 1 through 67,108,864. |
+
+For example, these overrides select a bucket and limit objects to 1 MiB while
+keeping the other TOML settings.
+
+```sh
+export TOOLFRAME_PLUGIN__OBJECT_STORE_S3__BUCKET=toolframe-uploads
+export TOOLFRAME_PLUGIN__OBJECT_STORE_S3__MAX_OBJECT_BYTES=1048576
+```
+
+When upgrading, rename all existing S3 deployment variables before starting
+Core. Preserve their values to keep using the same data. The provider rejects
+each retired name it finds, including empty values and mixed old and new names.
+
+| Retired variable | Replacement |
+| --- | --- |
+| `TOOLFRAME_S3_BUCKET` | `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__BUCKET` |
+| `TOOLFRAME_S3_ENDPOINT` | `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__ENDPOINT_URL` |
+| `TOOLFRAME_S3_REGION` | `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__REGION` |
+| `TOOLFRAME_S3_PREFIX` | `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__PREFIX` |
+
+## Activate the provider
+
+Set credentials through the standard AWS environment or a supported AWS
+profile or role. Apply the configuration, then enable S3.
 
 ```sh
 toolframe --home APP apply

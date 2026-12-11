@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 from urllib.parse import urlsplit
 
@@ -158,6 +159,26 @@ class S3ObjectStore(ObjectStoreProvider):
         self.request("delete_object", Key=self.key(namespace, key))
 
 
+def _reject_retired_environment():
+    replacements = {
+        "TOOLFRAME_S3_BUCKET": "BUCKET",
+        "TOOLFRAME_S3_ENDPOINT": "ENDPOINT_URL",
+        "TOOLFRAME_S3_REGION": "REGION",
+        "TOOLFRAME_S3_PREFIX": "PREFIX",
+    }
+    renames = [
+        f"{old} to TOOLFRAME_PLUGIN__OBJECT_STORE_S3__{new}"
+        for old, new in replacements.items()
+        if old in os.environ
+    ]
+    if renames:
+        raise PluginError(
+            "config_invalid", "Rename " + ", ".join(renames) + " for object-store-s3"
+        )
+
+
+# Preflight imports the entry point before Core validates the required bucket.
+_reject_retired_environment()
 plugin = PluginDefinition(
     id="object-store-s3",
     kind="provider",
@@ -170,15 +191,40 @@ plugin = PluginDefinition(
         "additionalProperties": False,
         "required": ["bucket"],
         "properties": {
-            "bucket": {"type": "string", "minLength": 3, "maxLength": 63},
-            "endpoint_url": {"type": "string", "maxLength": 2048},
-            "region": {"type": "string", "minLength": 1, "maxLength": 64},
-            "prefix": {"type": "string", "minLength": 1, "maxLength": 128},
-            "addressing_style": {"enum": ["path", "virtual", "auto"]},
+            "bucket": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 63,
+                "x-toolframe-env": True,
+            },
+            "endpoint_url": {
+                "type": "string",
+                "pattern": r"^[Hh][Tt][Tt][Pp][Ss]?://[^\s/@?#]+/?$",
+                "maxLength": 2048,
+                "x-toolframe-env": True,
+            },
+            "region": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "x-toolframe-env": True,
+            },
+            "prefix": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "x-toolframe-env": True,
+            },
+            "addressing_style": {
+                "type": "string",
+                "enum": ["path", "virtual", "auto"],
+                "x-toolframe-env": True,
+            },
             "max_object_bytes": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": MAX_OBJECT_BYTES,
+                "x-toolframe-env": True,
             },
         },
     },
