@@ -15,8 +15,8 @@ Business plugins use the same scoped object client as the local storage provider
 
 ## Quick start
 
-Use Python 3.14+, a Toolframe Core release with plugin-scoped environment
-settings, and a compatible worker SDK (0.4.3 or later in the 0.x series).
+Use Python 3.14+, Toolframe Core 0.9.0 or later, and
+`toolframe-sdk[aws]>=0.4.3,<1` in the S3 worker.
 Create a private bucket and declare the disabled provider in `APP/toolframe.toml`.
 For example, to use the bucket `toolframe-images` with the AWS profile
 `media-reader`, start Core with these variables.
