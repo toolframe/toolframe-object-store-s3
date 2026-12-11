@@ -23,12 +23,11 @@ def make_provider():
             config={"bucket": "test-bucket"},
         )
     )
-    provider.client = boto3.client(
-        "s3",
+    provider.client = boto3.Session(
         region_name="us-east-1",
         aws_access_key_id="test",
         aws_secret_access_key="test",
-    )
+    ).client("s3")
     provider.bucket, provider.prefix = "test-bucket", "toolframe"
     return provider
 
@@ -92,6 +91,7 @@ def test_error_mapping_does_not_disclose_backend_details(remote, expected):
         "file:///tmp/data",
         "https://secret:password@example.test",
         "https://example.test?token=secret",
+        "https://secret\uff20example.test",
     ],
 )
 def test_endpoint_rejects_embedded_credentials(endpoint):
@@ -106,21 +106,28 @@ def test_endpoint_rejects_embedded_credentials(endpoint):
     with pytest.raises(PluginError) as error:
         provider.open_backend()
     assert error.value.code == "invalid_endpoint"
+    assert "secret" not in str(error.value.as_dict())
 
 
-async def test_real_s3_roundtrip_and_application_isolation():
+@pytest.fixture
+def live_config():
     endpoint = os.environ.get("TOOLFRAME_TEST_S3_ENDPOINT")
     if not endpoint:
         pytest.skip(
             "Set TOOLFRAME_TEST_S3_ENDPOINT and TOOLFRAME_TEST_S3_BUCKET for RustFS integration"
         )
-    config = {
+    return {
         "endpoint_url": endpoint,
         "bucket": os.environ["TOOLFRAME_TEST_S3_BUCKET"],
         "prefix": "integration-" + uuid.uuid4().hex,
     }
+
+
+async def test_real_s3_roundtrip_and_application_isolation(live_config):
     provider = S3ObjectStore(
-        RuntimeContext(None, plugin_id="object-store-s3", generation="s", config=config)
+        RuntimeContext(
+            None, plugin_id="object-store-s3", generation="s", config=live_config
+        )
     )
     await provider.activate()
 
@@ -172,4 +179,24 @@ async def test_real_s3_roundtrip_and_application_isolation():
         for key in ("images/a.png", "images/b.png"):
             await client.delete(key)
         call_context.reset(token)
+        await provider.dispose()
+
+
+async def test_real_s3_rejects_invalid_explicit_credentials(live_config, monkeypatch):
+    prefix = "TOOLFRAME_PLUGIN__OBJECT_STORE_S3__"
+    monkeypatch.delenv(prefix + "AWS_PROFILE", raising=False)
+    monkeypatch.delenv(prefix + "AWS_SESSION_TOKEN", raising=False)
+    monkeypatch.setenv(prefix + "AWS_ACCESS_KEY_ID", "test-invalid-" + uuid.uuid4().hex)
+    monkeypatch.setenv(prefix + "AWS_SECRET_ACCESS_KEY", "test-invalid-secret")
+    provider = S3ObjectStore(
+        RuntimeContext(
+            None, plugin_id="object-store-s3", generation="s", config=live_config
+        )
+    )
+    try:
+        with pytest.raises(PluginError) as error:
+            await provider.activate()
+        assert error.value.code == "object_store_unavailable"
+        assert "test-invalid-" not in str(error.value.as_dict())
+    finally:
         await provider.dispose()

@@ -383,11 +383,11 @@ wheels = [
 
 [[package]]
 name = "toolframe-object-store-s3"
-version = "0.2.1"
+version = "0.3.0"
 source = { editable = "." }
 dependencies = [
-    { name = "boto3" },
-    { name = "toolframe-sdk" },
+    { name = "botocore" },
+    { name = "toolframe-sdk", extra = ["aws"] },
 ]
 
 [package.dev-dependencies]
@@ -399,8 +399,8 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "boto3", specifier = ">=1.42,<2" },
-    { name = "toolframe-sdk", editable = "../toolframe-sdk" },
+    { name = "botocore", specifier = ">=1.42,<2" },
+    { name = "toolframe-sdk", extras = ["aws"], editable = "../toolframe-sdk" },
 ]
 
 [package.metadata.requires-dev]
@@ -412,29 +412,37 @@ dev = [
 
 [[package]]
 name = "toolframe-sdk"
-version = "0.4.0"
+version = "0.4.3"
 source = { editable = "../toolframe-sdk" }
 dependencies = [
     { name = "jsonschema" },
     { name = "pydantic" },
 ]
 
+[package.optional-dependencies]
+aws = [
+    { name = "boto3" },
+]
+
 [package.metadata]
 requires-dist = [
+    { name = "boto3", marker = "extra == 'aws'", specifier = ">=1.42,<2" },
     { name = "jsonschema", specifier = ">=4.23,<5" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'tracing'", specifier = ">=1.44,<2" },
     { name = "opentelemetry-sdk", marker = "extra == 'tracing'", specifier = ">=1.44,<2" },
     { name = "pydantic", specifier = ">=2.12.5,<3" },
 ]
-provides-extras = ["tracing"]
+provides-extras = ["aws", "tracing"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "boto3", specifier = ">=1.42,<2" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.44,<2" },
     { name = "opentelemetry-sdk", specifier = ">=1.44,<2" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1,<2" },
     { name = "ruff", specifier = ">=0.12,<1" },
+    { name = "tomlkit", specifier = ">=0.13,<1" },
 ]
 
 [[package]]
