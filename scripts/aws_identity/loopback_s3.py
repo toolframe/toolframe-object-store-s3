@@ -91,6 +91,11 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def send_error(self, code, message=None, explain=None):
+        # Include unsupported methods in the fixture's request history.
+        self.server.events.append(("HTTP error", str(code)))
+        super().send_error(code, message, explain)
+
     def do_HEAD(self):
         self.respond()
 
@@ -105,13 +110,11 @@ class Handler(BaseHTTPRequestHandler):
         }
         route = routes.get((self.command, self.path))
         if route is None:
-            self.server.events.append(("unknown route", "rejected"))
             self.send_error(404)
             return
         action, identity = route
         expected_length = len(REPORT) if action == "report" else 0
         if self.headers.get("Content-Length", "0") != str(expected_length):
-            self.server.events.append((action, "unexpected length"))
             self.send_error(400)
             return
         body = self.rfile.read(expected_length)

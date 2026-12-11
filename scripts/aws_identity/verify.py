@@ -7,6 +7,7 @@
 import argparse
 import json
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -269,7 +270,7 @@ def check_workers(app, status, private):
 
 
 def run_case(
-    app, server, label, media, billing, *, apply_error=None, bad_signature=False
+    app, server, label, media, billing, *, invalid_setting=None, bad_signature=False
 ):
     media_identity, media_settings = media
     billing_identity, billing_settings = billing
@@ -277,15 +278,16 @@ def run_case(
     server.events.clear()
     private = {S3: media_settings, BILLING: billing_settings}
     with app.serve(private) as (status, operation):
-        if apply_error:
+        if invalid_setting:
             error = operation.get("error") or {}
             if (
                 operation["status"] != "failed"
-                or error.get("code") != apply_error
+                or error.get("code") != "config_invalid"
+                or invalid_setting not in re.findall(r"\w+", error.get("message", ""))
                 or status["ready"]
             ):
                 raise AssertionError(
-                    f"Expected {apply_error} during S3 activation, got {error}"
+                    f"Expected config_invalid naming {invalid_setting} during S3 activation, got {error}"
                 )
             expected = []
         else:
@@ -308,8 +310,6 @@ def run_case(
                         f"Unexpected billing export response: {code} {result}"
                     )
                 expected.append(("report", "verified"))
-        if server.events != expected:
-            raise AssertionError(f"{label}: unexpected S3 requests {server.events}")
         for path in (
             "composition",
             "operations",
@@ -319,6 +319,8 @@ def run_case(
             if app.request(f"{MANAGEMENT}/{path}")[0] != 200:
                 raise AssertionError(f"Could not inspect {path}")
         scan_home(app.home, app.markers)
+    if server.events != expected:
+        raise AssertionError(f"{label}: unexpected S3 requests {server.events}")
     scan_home(app.home, app.markers)
     print(f"PASS  {label}", flush=True)
 
@@ -399,7 +401,7 @@ def exercise(root, core, wheels, build_env, server):
         "credential-less S3 profile with valid ambient credentials",
         (native, {"AWS_PROFILE": empty_profile}),
         billing_profile,
-        apply_error="object_store_unavailable",
+        invalid_setting="TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_PROFILE",
     )
     check(
         "rejected explicit billing secret with valid ambient credentials",
