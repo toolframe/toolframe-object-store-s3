@@ -1,0 +1,13 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "billing-export"
+version = "0.1.0"
+description = "Billing report fixture for the Toolframe AWS identity example"
+requires-python = ">=3.14"
+dependencies = ["toolframe-sdk[aws]>=0.4.3,<1"]
+
+[project.entry-points."toolframe.plugins"]
+billing-export = "billing_export:plugin"
