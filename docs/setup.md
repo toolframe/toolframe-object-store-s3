@@ -1,8 +1,7 @@
 # Configure an S3-compatible bucket
 
-Create a private bucket first. Use a Toolframe Core release with
-plugin-scoped environment settings and a worker SDK in the range
-`toolframe-sdk[aws]>=0.4.3,<1`.
+Create a private bucket first. Use Toolframe Core 0.9.0 or later and
+`toolframe-sdk[aws]>=0.4.3,<1` in the S3 worker.
 
 Declare the provider in `toolframe.toml` with the bucket and any desired options.
 You can also supply the required bucket through the environment.
