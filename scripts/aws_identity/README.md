@@ -46,7 +46,7 @@ wheels. Both `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__BUCKET` and
 | Scoped direct keys and session token | Profile `billing-writer` | The media signer changes. The billing profile still signs the report. |
 | Scoped direct keys and session token | Native chain | The media requests carry the scoped token. The report uses the ambient identity. |
 | Native chain | Scoped direct keys | The media requests use the ambient identity. The billing request uses the direct key pair without a token. |
-| Explicit profile containing only a region | Profile `billing-writer` | S3 activation fails before any AWS request, with valid ambient credentials available. |
+| Explicit profile containing only a region | Profile `billing-writer` | S3 activation reports `config_invalid` and names `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_PROFILE`. The fixture receives zero requests, even with valid ambient credentials available. |
 | Profile `media-reader` | Scoped key with an incorrect secret | The media read succeeds. S3 receives one report request with an invalid signature and the public API reports failure. |
 
 For healthy workers, the runner checks the active wheel hashes and reads the
