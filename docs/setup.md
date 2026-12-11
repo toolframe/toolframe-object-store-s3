@@ -74,14 +74,15 @@ To supply credentials directly, set both
 `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_ACCESS_KEY_ID` and
 `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_SECRET_ACCESS_KEY`. For temporary
 credentials, also set `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_SESSION_TOKEN`.
-Use one source per worker. Empty values, a partial key pair, a token alone,
-or a profile combined with direct credentials prevent activation.
+Use one source per worker. For empty values, a partial key pair, a token alone
+or a profile combined with direct credentials, activation returns
+`config_invalid` and names the environment variables to check.
 
 With all four variables unset, the S3 worker uses the standard Boto3 credential
 chain, including the deployment's AWS environment, profile or role. When you
 select an identity explicitly, the worker uses it for `HeadBucket` during
-activation. A missing profile or rejected credentials fail activation with
-a safe error. The worker does not retry with the deployment's identity.
+activation. If the bucket rejects that identity, activation returns
+`object_store_unavailable` and stops.
 
 Keep private AWS values in the worker environment or AWS credential files.
 `toolframe.toml` contains the public settings listed above.

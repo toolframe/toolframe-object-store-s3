@@ -94,6 +94,42 @@ def provider_for(config):
 
 
 @pytest.mark.parametrize(
+    "supplied,expected",
+    [
+        (("AWS_ACCESS_KEY_ID",), ("AWS_SECRET_ACCESS_KEY",)),
+        (
+            ("AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"),
+            ("AWS_PROFILE", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"),
+        ),
+    ],
+    ids=["missing-secret", "profile-with-keys"],
+)
+def test_invalid_identity_reports_scoped_names_without_values(
+    monkeypatch, supplied, expected
+):
+    prefix = "TOOLFRAME_PLUGIN__MEDIA_STORAGE__"
+    for name in (
+        "AWS_PROFILE",
+        "AWS_ACCESS_KEY_ID",
+        "AWS_SECRET_ACCESS_KEY",
+        "AWS_SESSION_TOKEN",
+    ):
+        if name in supplied:
+            monkeypatch.setenv(prefix + name, "private-identity-canary")
+        else:
+            monkeypatch.delenv(prefix + name, raising=False)
+    provider = provider_for(
+        {"bucket": "test-bucket", "endpoint_url": "http://127.0.0.1:9"}
+    )
+    with pytest.raises(PluginError) as error:
+        provider.open_backend()
+    assert error.value.code == "config_invalid"
+    for name in expected:
+        assert prefix + name in error.value.message
+    assert "private-identity-canary" not in str(error.value.as_dict())
+
+
+@pytest.mark.parametrize(
     "settings,endpoint,region,prefix,style",
     [
         ({}, None, "us-east-1", "toolframe", "path"),
