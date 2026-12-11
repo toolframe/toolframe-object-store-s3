@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from botocore.config import Config
 from botocore.exceptions import ClientError
 from toolframe_sdk import AuthorizationSpec, PluginDefinition, PluginError
-from toolframe_sdk.aws import session_for_plugin
+from toolframe_sdk.aws import PluginAwsIdentityError, session_for_plugin
 from toolframe_sdk.object_store import (
     MAX_OBJECT_BYTES,
     OBJECT_STORE_SERVICE,
@@ -61,10 +61,12 @@ class S3ObjectStore(ObjectStoreProvider):
                 ),
             )
             client.head_bucket(Bucket=self.bucket)
-        except Exception:  # noqa: BLE001
-            # Credential providers and endpoints can include private data in errors.
+        except Exception as error:  # noqa: BLE001
             if client is not None:
                 client.close()
+            if isinstance(error, PluginAwsIdentityError):
+                raise PluginError("config_invalid", str(error)) from None
+            # Other credential provider and endpoint errors can include private data.
             raise PluginError(
                 "object_store_unavailable",
                 "Cannot access the configured S3 bucket. Check the endpoint, AWS identity and bucket permissions.",
