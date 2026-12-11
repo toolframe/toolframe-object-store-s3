@@ -21,6 +21,11 @@ addressing_style = "path"
 max_object_bytes = 67108864
 ```
 
+For a local build, put the provider wheel and Core's matching SDK wheel in
+`APP/wheels/`. Set `find_links = ["wheels"]` in `[packages]` and use
+`source = "wheel:wheels/toolframe_object_store_s3-0.3.0-py3-none-any.whl"`
+in `[plugins.object-store-s3]`.
+
 ## Public settings
 
 Each environment variable uses the prefix `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__`
@@ -96,15 +101,18 @@ Business code continues to use `self.context.object_store()` unchanged.
 
 ## Storage and permissions
 
-Objects live under `<prefix>/<sha256(application-id)>/<plugin-id>/<key>`. The
-provider only accesses the existing bucket; it never creates buckets, changes
-ACLs or enables public access. Grant ListBucket on the configured prefix and
-GetObject, PutObject and DeleteObject for its objects. Keep application IDs and
-prefixes stable across restarts. Use bucket backup/versioning policies for recovery.
+Objects live under `<prefix>/<sha256(application-id)>/<plugin-id>/<key>`.
+Operators manage bucket creation, ACLs and public-access settings. Grant the
+selected identity `GetObject`, `PutObject` and `DeleteObject` for objects under
+the configured prefix. The provider also checks the bucket and lists objects.
+On an AWS general purpose bucket, the activation check requires `s3:ListBucket`
+on the bucket.
+[AWS HeadBucket permissions](https://docs.aws.amazon.com/AmazonS3/latest/API/API_HeadBucket.html)
 
-Grant the selected identity access to this bucket. Core passes the scoped AWS
-settings to the owning worker. Processes running under the same OS account may
-also have access to its shared AWS credential files.
+Keep application IDs and prefixes stable across restarts. Use bucket backup
+and versioning policies for recovery. Core passes the scoped AWS settings to
+the owning worker. Processes running under the same OS account may also have
+access to its shared AWS credential files.
 
 Uploads stage in bounded local temporary files before one atomic `PutObject`.
 Content type and SHA-256 metadata are retained. Range reads use S3 conditional

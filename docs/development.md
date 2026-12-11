@@ -15,12 +15,12 @@ For sibling development checkouts with the matching SDK:
 
 ```sh
 uv sync --group dev
-uv run pytest -q                     # stub tests; live test explicitly skips
+uv run pytest -q                     # skips the live RustFS tests
 export TOOLFRAME_TEST_S3_ENDPOINT=http://127.0.0.1:9000
 export TOOLFRAME_TEST_S3_BUCKET=toolframe-test
 # Create the dedicated bucket and give the test process access to it.
 export TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_PROFILE=rustfs-test
-uv run pytest -q                     # includes the live integration test
+uv run pytest -q                     # includes the live RustFS tests
 uv run ruff check src tests
 uv build --no-sources
 ```
