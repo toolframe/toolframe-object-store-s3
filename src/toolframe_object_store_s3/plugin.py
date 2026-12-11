@@ -6,10 +6,10 @@ import os
 import re
 from urllib.parse import urlsplit
 
-import boto3
 from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from botocore.exceptions import ClientError
 from toolframe_sdk import AuthorizationSpec, PluginDefinition, PluginError
+from toolframe_sdk.aws import session_for_plugin
 from toolframe_sdk.object_store import (
     MAX_OBJECT_BYTES,
     OBJECT_STORE_SERVICE,
@@ -22,17 +22,21 @@ class S3ObjectStore(ObjectStoreProvider):
     def open_backend(self):
         config = self.context.config
         endpoint = config.get("endpoint_url")
-        if endpoint:
-            parsed = urlsplit(endpoint)
-            if (
-                parsed.scheme not in {"https", "http"}
-                or not parsed.hostname
-                or parsed.username
-                or parsed.password
-                or parsed.query
-                or parsed.fragment
-                or parsed.path not in {"", "/"}
-            ):
+        if endpoint is not None:
+            try:
+                parsed = urlsplit(endpoint)
+                valid = (
+                    parsed.scheme in {"https", "http"}
+                    and parsed.hostname
+                    and parsed.username is None
+                    and parsed.password is None
+                    and not parsed.query
+                    and not parsed.fragment
+                    and parsed.path in {"", "/"}
+                )
+            except ValueError:
+                valid = False
+            if not valid:
                 raise PluginError(
                     "invalid_endpoint",
                     "S3 endpoint must be an HTTP(S) origin without credentials",
@@ -40,32 +44,37 @@ class S3ObjectStore(ObjectStoreProvider):
         self.prefix = config.get("prefix", "toolframe").strip("/")
         check_key(self.prefix)
         self.bucket = config["bucket"]
-        # Credentials come from the AWS chain, never serializable plugin config.
-        self.client = boto3.client(
-            "s3",
-            endpoint_url=endpoint,
-            region_name=config.get("region", "us-east-1"),
-            config=Config(
-                signature_version="s3v4",
-                connect_timeout=5,
-                read_timeout=15,
-                retries={"max_attempts": 2, "mode": "standard"},
-                s3={"addressing_style": config.get("addressing_style", "path")},
-                request_checksum_calculation="when_required",
-                response_checksum_validation="when_required",
-            ),
-        )
+        client = None
         try:
-            self.client.head_bucket(Bucket=self.bucket)
-        except BotoCoreError, ClientError:
-            self.client.close()
+            client = session_for_plugin(self.context.plugin_id).client(
+                "s3",
+                endpoint_url=endpoint,
+                region_name=config.get("region", "us-east-1"),
+                config=Config(
+                    signature_version="s3v4",
+                    connect_timeout=5,
+                    read_timeout=15,
+                    retries={"max_attempts": 2, "mode": "standard"},
+                    s3={"addressing_style": config.get("addressing_style", "path")},
+                    request_checksum_calculation="when_required",
+                    response_checksum_validation="when_required",
+                ),
+            )
+            client.head_bucket(Bucket=self.bucket)
+        except Exception:  # noqa: BLE001
+            # Credential providers and endpoints can include private data in errors.
+            if client is not None:
+                client.close()
             raise PluginError(
-                "object_store_unavailable", "Cannot access the configured S3 bucket"
+                "object_store_unavailable",
+                "Cannot access the configured S3 bucket. Check the endpoint, AWS identity and bucket permissions.",
             ) from None
+        self.client = client
 
     def close_backend(self):
         if hasattr(self, "client"):
             self.client.close()
+            del self.client
 
     def key(self, namespace, key=""):
         return f"{self.prefix}/{namespace}/{key}"

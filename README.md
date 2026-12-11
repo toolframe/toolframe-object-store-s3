@@ -15,19 +15,24 @@ Business plugins use the same scoped object client as the local storage provider
 
 ## Quick start
 
-Use Python 3.14+ and a Toolframe Core release with plugin-scoped environment
-settings. Create a private bucket and supply application-scoped AWS credentials.
-Declare the initially disabled provider in `APP/toolframe.toml` and set its
-bucket there or through `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__BUCKET`. Follow the
-[bucket setup guide](docs/setup.md).
+Use Python 3.14+, a Toolframe Core release with plugin-scoped environment
+settings, and a compatible worker SDK (0.4.3 or later in the 0.x series).
+Create a private bucket and declare the disabled provider in `APP/toolframe.toml`.
+For example, to use the bucket `toolframe-images` with the AWS profile
+`media-reader`, start Core with these variables.
+See the [bucket setup guide](docs/setup.md).
+
+```sh
+export TOOLFRAME_PLUGIN__OBJECT_STORE_S3__BUCKET=toolframe-images
+export TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_PROFILE=media-reader
+toolframe --home APP serve
+```
+
+In another terminal, apply the configuration. Disable any other object-store
+provider before enabling S3.
 
 ```sh
 toolframe --home APP apply
-```
-
-Disable any other object-store provider, then enable S3:
-
-```sh
 toolframe --home APP plugin enable object-store-s3
 ```
 

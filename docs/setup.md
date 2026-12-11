@@ -1,7 +1,8 @@
 # Configure an S3-compatible bucket
 
-Create a private bucket first. Use a Toolframe Core release that supports
-`x-toolframe-env` to configure the provider from the environment that starts Core.
+Create a private bucket first. Use a Toolframe Core release with
+plugin-scoped environment settings and a worker SDK in the range
+`toolframe-sdk[aws]>=0.4.3,<1`.
 
 Declare the provider in `toolframe.toml` with the bucket and any desired options.
 You can also supply the required bucket through the environment.
@@ -55,10 +56,34 @@ each retired name it finds, including empty values and mixed old and new names.
 | `TOOLFRAME_S3_REGION` | `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__REGION` |
 | `TOOLFRAME_S3_PREFIX` | `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__PREFIX` |
 
+## AWS identity
+
+Select a named profile in the environment that starts Core. The profile can
+provide credentials directly or assume a role.
+
+```sh
+export TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_PROFILE=media-reader
+```
+
+To supply credentials directly, set both
+`TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_ACCESS_KEY_ID` and
+`TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_SECRET_ACCESS_KEY`. For temporary
+credentials, also set `TOOLFRAME_PLUGIN__OBJECT_STORE_S3__AWS_SESSION_TOKEN`.
+Use one source per worker. Empty values, a partial key pair, a token alone,
+or a profile combined with direct credentials prevent activation.
+
+With all four variables unset, the S3 worker uses the standard Boto3 credential
+chain, including the deployment's AWS environment, profile or role. When you
+select an identity explicitly, the worker uses it for `HeadBucket` during
+activation. A missing profile or rejected credentials fail activation with
+a safe error. The worker does not retry with the deployment's identity.
+
+Keep private AWS values in the worker environment or AWS credential files.
+`toolframe.toml` contains the public settings listed above.
+
 ## Activate the provider
 
-Set credentials through the standard AWS environment or a supported AWS
-profile or role. Apply the configuration, then enable S3.
+Apply the configuration, then enable S3.
 
 ```sh
 toolframe --home APP apply
@@ -77,10 +102,9 @@ ACLs or enables public access. Grant ListBucket on the configured prefix and
 GetObject, PutObject and DeleteObject for its objects. Keep application IDs and
 prefixes stable across restarts. Use bucket backup/versioning policies for recovery.
 
-Core inherits the AWS environment into trusted workers. Use an application-scoped
-credential/profile; this is not a credential sandbox between untrusted plugins.
-`head_bucket` checks access during activation. Service errors do not return SDK
-exception text, credentials or endpoints to callers.
+Grant the selected identity access to this bucket. Core passes the scoped AWS
+settings to the owning worker. Processes running under the same OS account may
+also have access to its shared AWS credential files.
 
 Uploads stage in bounded local temporary files before one atomic `PutObject`.
 Content type and SHA-256 metadata are retained. Range reads use S3 conditional
