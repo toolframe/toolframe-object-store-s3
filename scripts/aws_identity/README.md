@@ -61,6 +61,9 @@ files, including TOML, locks, the SQLite journal and WAL, and console and file
 logs. It scans the files during operation and after shutdown. Installed package
 code, wheel archives, bundled skills and the temporary AWS profile input sit
 outside the persistence check. The runner prints the wheel hashes and a `PASS`
-for each successful case. A failed check exits nonzero. The fixture implements
-the three S3 operations used by this example. AWS IAM policies and cloud role
-providers need their own verification.
+for each successful case. A failed check exits nonzero.
+
+The loopback fixture verifies signatures for `HeadBucket`, `HeadObject` and
+`PutObject`. To verify workload credentials and IAM permissions, run the app
+against a test S3 bucket on AWS from an ECS task with a task role or an EC2
+instance with an instance profile.
