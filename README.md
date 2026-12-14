@@ -13,6 +13,8 @@
 Keep private Toolframe files in an existing S3-compatible bucket.
 Business plugins use the same scoped object client as the local storage provider.
 
+[Toolframe Docs](https://toolframe.github.io/toolframe-docs/) · [Connect an S3 bucket](https://toolframe.github.io/toolframe-docs/plugins/object-store-s3/)
+
 ## Quick start
 
 Use Python 3.14+, Toolframe Core 0.9.0 or later, and
